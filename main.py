@@ -1,48 +1,56 @@
+from pickle import LIST
+from pydoc import describe
+
+from black.cache import FileData
 from dotenv import load_dotenv
 from langchain.agents import create_agent
 from langchain.tools import tool
 from langchain_core.messages import HumanMessage
 from langchain_openai import ChatOpenAI
-from tavily import TavilyClient
 from langchain_groq import ChatGroq
-
+from langchain_tavily import TavilySearch
+from pydantic import BaseModel, Field
+from typing import List
 
 load_dotenv()
-tavily = TavilyClient()
 
-@tool
-def search(query: str)-> str:
-    """Useful for searching the internet for current events, weather, or facts.
-    The input must be a single string representing the search query.
 
-    Args:
-        query: The search query string.
-    Returns:
-        A dictionary containing search results from Tavily.
-    """
-    print(f"Searching for {query}")
-    return tavily.search(query=query)
+class Source(BaseModel):
+    """Schema for search used by the agent"""
+
+    url: str = Field(description="The URL of the source")
+
+
+class AgentResponse(BaseModel):
+    """Schema for agent response with answer anf sources"""
+
+    answer: str = Field(description="The agent`s answer to the search query")
+    sources: List[Source] = Field(
+        default_factory=list,
+        description="List of sources that the agent will use to search",
+    )
+
 
 # llm=ChatGroq(model="gpt-5")
-llm=ChatGroq(model="llama-3.3-70b-versatile", temperature=0)
+llm = ChatGroq(model="llama-3.3-70b-versatile", temperature=0)
 
-tools=[search]
-# agent=create_agent(model=llm, tools=tools)
-agent = create_agent(llm, tools=tools)
+tools = [TavilySearch()]
 
-def print_hi(name):
-    query = "What is the weather in Tokkio?"
+agent = create_agent(model=llm, tools=tools, response_format=AgentResponse)
+
+
+def main():
+    query = "Search for 3 job posting for ai engineer using langchain in Ukrainian companies on Linkedin and list their detailes in AI/ML engineering"
 
     try:
         inputs = {"messages": [HumanMessage(content=query)]}
-        result=agent.invoke(inputs)
+        result = agent.invoke(inputs)
         print("\nAI response :")
         print(result["messages"][-1].content)
     except Exception as e:
-            print(f"Помилка при виклику: {e}")
+        print(f"Помилка при виклику: {e}")
 
 
 # Press the green button in the gutter to run the script.
-if __name__ == '__main__':
-    print_hi('PyCharm')
-
+if __name__ == "__main__":
+    main()
